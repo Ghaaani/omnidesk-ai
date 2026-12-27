@@ -4,20 +4,20 @@
 
 Review a support queue in one place. Route a request, insert an English or French response, edit it and approve it locally. Four fictional conversations are ready to explore.
 
-![OmniDesk — desktop preview](preview.webp)
+![OmniDesk — desktop preview](docs/preview.webp)
 
 ## Try it in a minute
 
-1. Open **Guest 104**, assign **IT support** and add a note. Click **Insert reply** to draft a French answer about account access.
-2. Review and edit the wording. **Approve locally** adds it to the thread. **Resolve** closes the request. Reopen it to continue.
-3. Select **New example**, choose English and enter “I need my invoice today.” Filter by **Urgent & open**.
-4. Use **Approved replies** to download JSON. Verify that private notes, incoming messages and unfinished drafts are absent.
+1. Open **Guest 104**, assign **IT support** and add a note. Click **Insert saved reply** to draft a French answer about account access.
+2. Review and edit the wording. **Approve reply** adds it to the thread with an approval stamp. Nothing is sent. **Resolve** closes the request. Reopen it to continue.
+3. Select **New request**, choose English and enter “I need my invoice today.” Open the **Urgent** tab. Correct the topic by hand if the suggestion is wrong.
+4. Use **Export approved** to download JSON. Verify that private notes, incoming messages and unfinished drafts are absent.
 
 ## How it works
 
 ### Review workflow
 
-- Incoming examples receive a local ticket number. A first-match keyword list selects Access, Admissions, Schedule, Fees or General. A separate urgency rule flags time-sensitive phrases. The operator chooses the team.
+- Incoming examples receive a local ticket number. A first-match keyword list selects Access, Admissions, Schedule, Fees or General. It matches whole words, so “coffee” is not read as a fee, and the operator can correct the topic. A separate urgency rule flags time-sensitive phrases. The operator chooses the team.
 - Each category has two saved replies. Changing the language affects the next insertion. A confirmation protects an existing draft.
 - Only the approval button adds a reply to the reviewed list. The exporter explicitly selects ticket ID, channel, language and approved text. It cannot remove personal details typed into an approved reply.
 - State is saved to `omnidesk.inbox.1` in localStorage, including internal notes and drafts. **Reset inbox** discards changes and restores the examples.
