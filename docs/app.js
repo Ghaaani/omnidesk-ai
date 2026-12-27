@@ -1,75 +1,86 @@
+// OmniDesk: requests are sorted by simple word rules, and a person approves every reply.
 const $ = (id) => document.getElementById(id);
 const esc = (value) =>
-  String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-let timer;
-function toast(message) {
-  $("toast").textContent = message;
-  $("toast").hidden = false;
-  clearTimeout(timer);
-  timer = setTimeout(() => ($("toast").hidden = true), 2800);
-}
-function download(name, body, mime = "application/json") {
-  const a = document.createElement("a"),
-    url = URL.createObjectURL(new Blob([body], { type: mime }));
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
+  String(value).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
 
-const rules = [
-  [
-    "Access",
-    /login|log in|password|connexion|connecter|acc[eè]s|mot de passe|access/i,
-    "Please try the password reset link on the sign-in page. If the issue continues, share the error text without any passwords or codes.",
-    "Utilisez le lien de réinitialisation sur la page de connexion. Si le problème persiste, indiquez le message d’erreur sans communiquer de mot de passe ni de code.",
-  ],
-  [
-    "Admissions",
-    /register|admission|inscri|enrol|apply/i,
-    "Which program interests you, and would you prefer to study online or in person? We can then confirm the application steps.",
-    "Quelle formation vous intéresse et préférez-vous étudier à distance ou en présentiel ? Nous pourrons ensuite préciser les étapes d’inscription.",
-  ],
-  [
-    "Schedule",
-    /exam|session|timetable|schedule|horaire|planning|cours/i,
-    "Please confirm your group and module so we can check the latest schedule for you.",
-    "Merci de préciser votre groupe et votre module afin que nous puissions vérifier le dernier planning.",
-  ],
-  [
-    "Fees",
-    /fees?|invoice|payment|frais|facture|paiement/i,
-    "Which course and intake does your question concern? Please leave out any bank or card details.",
-    "De quelle formation et de quelle rentrée s’agit-il ? Merci de ne transmettre aucune donnée bancaire.",
-  ],
-  [
-    "General",
-    /.*/,
-    "Could you share a few more details about what you need?",
-    "Pouvez-vous préciser votre demande ?",
-  ],
+/* ---------- rules: whole words only, so "example" is not an exam ---------- */
+const words = (list) =>
+  new RegExp(`(?:^|[^\\p{L}])(?:${list})(?![\\p{L}])`, "iu");
+const TOPICS = [
+  {
+    name: "Access",
+    test: words(
+      "log ?in|logging in|sign ?in|password|access|connexion|connecter|acc[eè]s|mot de passe",
+    ),
+    en: "Please try the password reset link on the sign-in page. If the issue continues, share the error text without any passwords or codes.",
+    fr: "Utilisez le lien de réinitialisation sur la page de connexion. Si le problème persiste, indiquez le message d’erreur sans communiquer de mot de passe ni de code.",
+  },
+  {
+    name: "Admissions",
+    test: words(
+      "regist(?:er|ering|ration)|admissions?|inscri\\p{L}*|enrol\\p{L}*|appl(?:y|ying|ication|ications)",
+    ),
+    en: "Which program interests you, and would you prefer to study online or in person? We can then confirm the application steps.",
+    fr: "Quelle formation vous intéresse et préférez-vous étudier à distance ou en présentiel ? Nous pourrons ensuite préciser les étapes d’inscription.",
+  },
+  {
+    name: "Schedule",
+    test: words(
+      "exams?|examens?|sessions?|timetables?|schedules?|horaires?|planning|cours",
+    ),
+    en: "Please confirm your group and module so we can check the latest schedule for you.",
+    fr: "Merci de préciser votre groupe et votre module afin que nous puissions vérifier le dernier planning.",
+  },
+  {
+    name: "Fees",
+    test: words(
+      "fees?|invoices?|payments?|tuition|frais|factures?|paiements?",
+    ),
+    en: "Which course and intake does your question concern? Please leave out any bank or card details.",
+    fr: "De quelle formation et de quelle rentrée s’agit-il ? Merci de ne transmettre aucune donnée bancaire.",
+  },
+  {
+    name: "General",
+    test: /[^]*/,
+    en: "Could you share a few more details about what you need?",
+    fr: "Pouvez-vous préciser votre demande ?",
+  },
 ];
-const key = "omnidesk.inbox.1";
-function make(id, msg, channel, lang) {
-  return {
-    id,
-    msg,
-    channel,
-    lang,
-    topic: rules.findIndex((x) => x[1].test(msg)),
-    urgent: /urgent|today|locked|bloqu|aujourd|tonight/i.test(msg),
-    owner: "Unassigned",
-    draft: "",
-    note: "",
-    replies: [],
-    closed: false,
-  };
-}
+const URGENT = words(
+  "urgent\\p{L}*|today|tonight|locked|bloqu\\p{L}*|aujourd\\p{L}*",
+);
+const TEAMS = ["Unassigned", "IT support", "Admissions", "Academics", "Finance"];
+const LANGS = { en: "English", fr: "French" };
+const CHANNELS = {
+  WhatsApp:
+    "M4 16.5l1-3.4A6.5 6.5 0 1 1 7.4 15.4zM7.8 8.2c.3 2 1.9 3.6 4 4",
+  Email: "M3 5h14v10H3zM3.5 5.5 10 10.5l6.5-5",
+  Web: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM3 10h14M10 3c4 4.5 4 9.5 0 14-4-4.5-4-9.5 0-14",
+};
+const icon = (name) =>
+  `<svg class="ch" viewBox="0 0 20 20" aria-hidden="true"><path d="${CHANNELS[name]}"/></svg>`;
+
+/* ---------- saved state ---------- */
+const KEY = "omnidesk.inbox.1";
+const make = (id, msg, channel, lang) => ({
+  id,
+  msg,
+  channel,
+  lang,
+  topic: TOPICS.findIndex((t) => t.test.test(msg)),
+  urgent: URGENT.test(msg),
+  owner: TEAMS[0],
+  draft: "",
+  note: "",
+  replies: [],
+  closed: false,
+});
 const seed = () => [
   make(
     104,
@@ -81,217 +92,332 @@ const seed = () => [
   make(102, "Où trouver les horaires de la prochaine session ?", "Email", "fr"),
   make(101, "Can I get a copy of my invoice?", "Email", "en"),
 ];
+const text = (v) => typeof v === "string";
+const valid = (list) =>
+  Array.isArray(list) &&
+  list.length > 0 &&
+  new Set(list.map((r) => r?.id)).size === list.length &&
+  list.every(
+    (r) =>
+      Number.isInteger(r?.id) &&
+      text(r.msg) &&
+      r.channel in CHANNELS &&
+      r.lang in LANGS &&
+      TOPICS[r.topic] &&
+      TEAMS.includes(r.owner) &&
+      text(r.draft) &&
+      text(r.note) &&
+      Array.isArray(r.replies) &&
+      r.replies.every((m) => text(m?.text) && m.lang in LANGS),
+  );
 let rows = seed();
+let notice = "";
 try {
-  rows = JSON.parse(localStorage.getItem(key)) || rows;
+  const saved = localStorage.getItem(KEY);
+  if (saved) {
+    let data;
+    try {
+      data = JSON.parse(saved);
+    } catch {}
+    if (valid(data)) rows = data;
+    else notice = "The saved inbox could not be read, so the examples are back";
+  }
 } catch {
-  $("saved").textContent = "Session only";
+  sessionOnly();
 }
-let active = rows[0].id;
+function sessionOnly() {
+  $("saved").textContent =
+    "This browser blocks storage. Changes last until you close the tab.";
+}
 function save() {
   try {
-    localStorage.setItem(key, JSON.stringify(rows));
+    localStorage.setItem(KEY, JSON.stringify(rows));
   } catch {
-    $("saved").textContent = "Session only";
+    sessionOnly();
   }
 }
+
+let active = rows[0].id;
+let filter = "all";
+let stamped = false; // true only while the newest reply should show its stamp landing
+const FILTERS = {
+  all: ["All", () => true],
+  open: ["Open", (r) => !r.closed],
+  urgent: ["Urgent", (r) => r.urgent && !r.closed],
+  closed: ["Resolved", (r) => r.closed],
+};
 const current = () => rows.find((r) => r.id === active);
-const subject = (r) => "Guest " + r.id;
-function list() {
-  const q = $("search").value.trim().toLowerCase(),
-    status = $("state").value;
-  const items = rows.filter(
+
+/* ---------- small feedback ---------- */
+let timer;
+function toast(message, undo) {
+  const box = $("toast");
+  box.textContent = message;
+  if (undo) {
+    const b = document.createElement("button");
+    b.textContent = "Undo";
+    b.onclick = () => {
+      box.hidden = true;
+      undo();
+    };
+    box.append(b);
+  }
+  box.hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => (box.hidden = true), undo ? 7000 : 3000);
+}
+
+/* ---------- the queue ---------- */
+function visible() {
+  const q = $("search").value.trim().toLowerCase();
+  return rows.filter(
     (r) =>
-      ({
-        open: !r.closed,
-        closed: r.closed,
-        all: true,
-        urgent: r.urgent && !r.closed,
-      })[status] &&
-      [r.msg, r.channel, subject(r), r.owner, rules[r.topic][0]]
+      FILTERS[filter][1](r) &&
+      [r.msg, r.channel, "guest " + r.id, r.owner, TOPICS[r.topic].name]
         .join(" ")
         .toLowerCase()
         .includes(q),
   );
-  $("count").textContent = rows.filter((r) => !r.closed).length + " open";
+}
+function list() {
+  const back = $("queue").contains(document.activeElement);
+  const items = visible();
+  $("tabs").innerHTML = Object.entries(FILTERS)
+    .map(
+      ([key, [name, test]]) =>
+        `<button data-tab="${key}" aria-pressed="${filter === key}">${name} <b>${rows.filter(test).length}</b></button>`,
+    )
+    .join("");
   $("queue").innerHTML =
     items
       .map(
         (r) =>
-          '<button data-row="' +
-          r.id +
-          '" aria-pressed="' +
-          (r.id === active) +
-          '" class="choice ' +
-          (r.id === active ? "selected" : "") +
-          '"><span class="row"><b>' +
-          subject(r) +
-          "</b>" +
-          (r.closed
-            ? '<small class="good">Resolved</small>'
-            : r.urgent
-              ? '<span class="badge hot">Urgent</span>'
-              : "") +
-          '</span><span class="preview">' +
-          esc(r.msg) +
-          "</span><small>" +
-          r.channel +
-          " · " +
-          rules[r.topic][0] +
-          "</small></button>",
+          `<button data-row="${r.id}" ${r.id === active ? 'aria-current="true"' : ""} class="${r.closed ? "closed" : ""}">
+          <span class="line"><b>Guest ${r.id}</b>${
+            r.closed
+              ? '<span class="done">Resolved</span>'
+              : r.urgent
+                ? '<span class="hot">Urgent</span>'
+                : ""
+          }</span>
+          <span class="peek">${esc(r.msg)}</span>
+          <span class="meta">${icon(r.channel)}${r.channel}, ${TOPICS[r.topic].name}${r.draft.trim() && !r.closed ? '<em class="draft">Draft</em>' : ""}</span></button>`,
       )
-      .join("") || "<p>No matching requests.</p>";
+      .join("") ||
+    `<div class="empty"><b>Nothing matches</b><p>Try another word or filter.</p><button id="clear">Show all requests</button></div>`;
+  if ($("clear"))
+    $("clear").onclick = () => {
+      filter = "all";
+      $("search").value = "";
+      render();
+    };
+  if (back) $("queue").querySelector('[aria-current="true"]')?.focus();
   return items;
 }
+
+/* ---------- one conversation ---------- */
 const options = (values, value) =>
   values
-    .map(
-      (t) =>
-        "<option " + (value === t ? "selected" : "") + ">" + t + "</option>",
-    )
+    .map((v) => `<option ${v === value ? "selected" : ""}>${v}</option>`)
     .join("");
+
 function render() {
-  let items = list();
-  if (!items.some((r) => r.id === active)) {
-    active = items[0]?.id;
-    list();
-  }
+  const items = visible();
+  if (!items.some((r) => r.id === active)) active = items[0]?.id;
+  list();
   const r = current();
   $("tools").hidden = !r;
   if (!r) {
     $("thread").innerHTML =
-      "<h2>No request selected</h2><p>Change the search or filter to see more conversations.</p>";
+      '<div class="empty"><b>No request selected</b><p>Change the search or filter to see one.</p></div>';
     return;
   }
-  $("thread").innerHTML =
-    '<div class="row"><div class="actions"><span class="icon">G' +
-    String(r.id).slice(-2) +
-    "</span><div><b>" +
-    subject(r) +
-    '</b><small class="block">' +
-    r.channel +
-    " · " +
-    (r.closed ? "Resolved" : "Open") +
-    '</small></div></div><button id="resolve">' +
-    (r.closed ? "Reopen" : "Resolve") +
-    '</button></div><div id="history"><small>Incoming request</small><div class="bubble">' +
-    esc(r.msg) +
-    "</div>" +
-    r.replies
+  conversation(r);
+  details(r);
+}
+
+function conversation(r) {
+  $("thread").innerHTML = `<div class="head">
+      <button id="back" aria-label="Back to the queue"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button>
+      <div><h2>Guest ${r.id}</h2><p>${icon(r.channel)}${r.channel}, ${r.closed ? "resolved" : "open"}</p></div>
+      <button id="resolve">${r.closed ? "Reopen" : "Resolve"}</button></div>
+    <div id="history"><div class="in"><p>${esc(r.msg)}</p></div>${r.replies
       .map(
-        (m) =>
-          '<small class="block" style="text-align:right">Approved locally · ' +
-          m.lang.toUpperCase() +
-          '</small><div class="bubble out">' +
-          esc(m.text) +
-          "</div>",
+        (m, i) =>
+          `<div class="out"><p>${esc(m.text)}</p><span class="stamp ${stamped && i === r.replies.length - 1 ? "land" : ""}">Approved <i>${m.lang.toUpperCase()}</i></span></div>`,
       )
-      .join("") +
-    "</div>" +
-    (r.closed
-      ? "<p>Reopen this request to draft another reply.</p>"
-      : '<div class="editor"><div class="row"><button id="suggest" class="selected">＋ Insert reply</button><small>Rule · ' +
-        rules[r.topic][0] +
-        '</small></div><label><span hidden>Reply draft</span><textarea aria-label="Reply draft" rows="5" id="draft" maxlength="2400" placeholder="Write a reply or insert a suggestion…">' +
-        esc(r.draft) +
-        '</textarea></label><div class="row"><small>No messages are sent</small><button id="approve" class="primary">Approve locally ✓</button></div></div>');
+      .join("")}</div>${
+      r.closed
+        ? '<p class="shut">This request is resolved. Reopen it to write another reply.</p>'
+        : `<div class="editor"><div class="kit"><button id="suggest">Insert saved reply</button>
+        <div class="tabs" id="lang" role="group" aria-label="Reply language">${Object.entries(
+          LANGS,
+        )
+          .map(
+            ([k, name]) =>
+              `<button data-lang="${k}" aria-pressed="${r.lang === k}">${name}</button>`,
+          )
+          .join("")}</div></div>
+        <textarea aria-label="Reply draft" id="draft" rows="5" maxlength="2400" placeholder="Write a reply, or insert the saved one for ${TOPICS[r.topic].name.toLowerCase()} requests" lang="${r.lang}">${esc(r.draft)}</textarea>
+        <div class="kit"><span class="fine">Approving keeps the reply here. Nothing is sent.</span><button id="approve" class="primary">Approve reply</button></div></div>`
+    }`;
+  stamped = false;
   $("history").scrollTop = $("history").scrollHeight;
-  $("tools").innerHTML =
-    '<h2>Details</h2><div class="row mb"><span class="badge">' +
-    rules[r.topic][0] +
-    "</span><small>#" +
-    r.id +
-    '</small></div><label>Assigned to<select id="owner">' +
-    options(
-      ["Unassigned", "IT support", "Admissions", "Academics", "Finance"],
-      r.owner,
-    ) +
-    '</select></label><label>Reply language<select id="lang"><option value="en">English</option><option value="fr">Français</option></select></label><label><input type="checkbox" id="priority"> Urgent</label><label class="mt">Internal note<textarea id="note" rows="5" maxlength="1800" placeholder="Context for the next agent…">' +
-    esc(r.note) +
-    "</textarea></label><small>Notes and drafts stay out of the export.</small>";
-  $("lang").value = r.lang;
-  $("priority").checked = r.urgent;
-  $("priority").onchange = (e) => {
-    r.urgent = e.target.checked;
-    save();
-    render();
-  };
-  $("owner").onchange = (e) => {
-    r.owner = e.target.value;
-    save();
-    render();
-  };
-  $("lang").onchange = (e) => {
-    r.lang = e.target.value;
-    save();
-    toast("Language set for the next suggestion");
-  };
-  $("note").oninput = (e) => {
-    r.note = e.target.value;
-    save();
+  $("back").onclick = () => {
+    document.body.classList.remove("reading");
+    $("queue").querySelector('[aria-current="true"]')?.focus();
   };
   $("resolve").onclick = () => {
     r.closed = !r.closed;
     save();
     render();
+    $("thread").focus();
+    toast(`Guest ${r.id} ${r.closed ? "resolved" : "is open again"}`, () => {
+      r.closed = !r.closed;
+      active = r.id;
+      save();
+      render();
+    });
   };
   if (r.closed) return;
-  $("draft").oninput = () => {
-    r.draft = $("draft").value;
-    $("approve").disabled = !r.draft.trim();
+
+  const setDraft = (value) => {
+    r.draft = value;
+    $("approve").disabled = !value.trim();
     save();
+    list();
   };
   $("approve").disabled = !r.draft.trim();
+  $("draft").oninput = (e) => setDraft(e.target.value);
+  $("lang").onclick = (e) => {
+    const lang = e.target.closest("[data-lang]")?.dataset.lang;
+    if (!lang || lang === r.lang) return;
+    // An untouched saved reply follows the language. Your own words never change.
+    const same = r.draft === savedReply(r);
+    r.lang = lang;
+    if (same) r.draft = savedReply(r);
+    save();
+    render();
+    $("lang").querySelector(`[data-lang="${lang}"]`).focus();
+  };
   $("suggest").onclick = () => {
-    if (r.draft.trim() && !confirm("Replace your draft with the saved reply?"))
-      return;
-    $("draft").value =
-      (r.lang === "fr" ? "Bonjour ! " : "Hello! ") +
-      rules[r.topic][r.lang === "fr" ? 3 : 2];
-    $("draft").oninput();
+    const before = r.draft;
+    const next = savedReply(r);
+    $("draft").value = next;
+    setDraft(next);
     $("draft").focus();
+    if (before.trim() && before !== next)
+      toast("Your draft was replaced", () => {
+        r.draft = before;
+        active = r.id;
+        save();
+        render();
+      });
   };
   $("approve").onclick = () => {
     if (!r.draft.trim()) return;
     r.replies.push({ text: r.draft.trim(), lang: r.lang });
     r.draft = "";
+    stamped = true;
     save();
     render();
-    toast("Approved in the demo only");
+    $("resolve").focus();
+    toast("Reply approved. It is ready to export.");
   };
 }
-$("new").onclick = () => {
-  $("ticket").hidden = !$("ticket").hidden;
-  if (!$("ticket").hidden) $("msg").focus();
-};
-function resetList() {
-  $("state").value = "all";
-  $("search").value = "";
-  active = rows[0].id;
-  save();
+const savedReply = (r) =>
+  (r.lang === "fr" ? "Bonjour ! " : "Hello! ") + TOPICS[r.topic][r.lang];
+
+function details(r) {
+  $("tools").innerHTML = `<h2>Details</h2>
+    <label>Topic<select id="topic">${options(
+      TOPICS.map((t) => t.name),
+      TOPICS[r.topic].name,
+    )}</select></label>
+    <p class="fine">Chosen from words in the message. Correct it if it is wrong.</p>
+    <label>Assigned to<select id="owner">${options(TEAMS, r.owner)}</select></label>
+    <label class="switch"><input type="checkbox" id="priority" ${r.urgent ? "checked" : ""}><span>Urgent</span></label>
+    <label>Internal note<textarea id="note" rows="5" maxlength="1800" placeholder="Context for the next agent">${esc(r.note)}</textarea></label>
+    <p class="fine">Notes and drafts never go in the export.</p>`;
+  const change = (id, apply) => {
+    $(id).onchange = (e) => {
+      apply(e.target);
+      save();
+      render();
+      $(id)?.focus();
+    };
+  };
+  change(
+    "topic",
+    (el) => (r.topic = TOPICS.findIndex((t) => t.name === el.value)),
+  );
+  change("owner", (el) => (r.owner = el.value));
+  change("priority", (el) => (r.urgent = el.checked));
+  $("note").oninput = (e) => {
+    r.note = e.target.value;
+    save();
+  };
+}
+
+/* ---------- actions ---------- */
+function open(id) {
+  active = id;
   render();
 }
+$("queue").onclick = (e) => {
+  const id = e.target.closest("[data-row]")?.dataset.row;
+  if (!id) return;
+  open(+id);
+  if (matchMedia("(max-width: 820px)").matches) {
+    document.body.classList.add("reading");
+    scrollTo(0, 0);
+    $("thread").focus({ preventScroll: true });
+  }
+};
+$("queue").onkeydown = (e) => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step || !e.target.closest("[data-row]")) return;
+  e.preventDefault();
+  const items = visible();
+  const next = items[items.findIndex((r) => r.id === active) + step];
+  if (next) open(next.id);
+};
+$("tabs").onclick = (e) => {
+  const tab = e.target.closest("[data-tab]")?.dataset.tab;
+  if (!tab) return;
+  filter = tab;
+  render();
+  $("tabs").querySelector(`[data-tab="${tab}"]`).focus();
+};
+$("search").oninput = render;
+
+$("new").onclick = () => {
+  $("problem").textContent = "";
+  $("compose").showModal();
+  $("msg").focus();
+};
+$("cancel").onclick = () => $("compose").close();
 $("ticket").onsubmit = (e) => {
   e.preventDefault();
   const msg = $("msg").value.trim();
-  if (!msg) return toast("Please enter a sample message");
-  rows.unshift(
-    make(rows[0].id + 1, msg, $("channel").value, $("locale").value),
-  );
-  $("msg").value = "";
-  $("ticket").hidden = true;
-  resetList();
-};
-$("queue").onclick = (e) => {
-  const id = e.target.closest("[data-row]")?.dataset.row;
-  if (id) {
-    active = +id;
-    render();
-    if (innerWidth < 790) $("thread").scrollIntoView();
+  if (!msg) {
+    $("problem").textContent = "Write a message first.";
+    $("msg").focus();
+    return;
   }
+  const id = Math.max(...rows.map((r) => r.id)) + 1;
+  rows.unshift(make(id, msg, $("channel").value, $("locale").value));
+  $("ticket").reset();
+  $("compose").close();
+  filter = "all";
+  $("search").value = "";
+  save();
+  open(id);
+  const r = current();
+  toast(
+    `Guest ${id} added to ${TOPICS[r.topic].name}${r.urgent ? ", marked urgent" : ""}`,
+  );
 };
-$("search").oninput = render;
-$("state").onchange = render;
 $("export").onclick = () => {
   const result = rows.flatMap((r) =>
     r.replies.map((m) => ({
@@ -301,15 +427,35 @@ $("export").onclick = () => {
       text: m.text,
     })),
   );
-  if (result.length) download("replies.json", JSON.stringify(result, null, 2));
-  else toast("Approve a reply to enable export");
+  if (!result.length) return toast("Approve a reply first, then export it");
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "replies.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast(
+    `${result.length} approved ${result.length === 1 ? "reply" : "replies"} exported`,
+  );
 };
 $("reset").onclick = () => {
-  if (confirm("Restore the four examples and discard local edits?")) {
-    rows = seed();
-    $("ticket").reset();
-    $("ticket").hidden = true;
-    resetList();
-  }
+  const before = rows;
+  rows = seed();
+  filter = "all";
+  $("search").value = "";
+  active = rows[0].id;
+  document.body.classList.remove("reading");
+  save();
+  render();
+  toast("The four example requests are back", () => {
+    rows = before;
+    active = rows[0].id;
+    save();
+    render();
+  });
 };
+
 render();
+if (notice) toast(notice);

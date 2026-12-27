@@ -36,7 +36,8 @@ with sync_playwright() as pw:
     page.select_option("#owner", label="IT support")
     click("#approve")
     click("#resolve")
-    assert "3 open" in text("#count")
+    assert text('[data-tab="open"] b') == "3"
+    click('[data-row="104"]')
     click("#resolve")
     page.reload()
     assert page.input_value("#note") == "INTERNAL_ONLY"
@@ -45,14 +46,14 @@ with sync_playwright() as pw:
     download("#export")
     click("#new")
     page.fill("#msg", "I need my invoice today.")
-    click("#ticket button")
-    assert "Fees" in text("#tools")
+    click("#ticket [type=submit]")
+    assert page.input_value("#topic") == "Fees"
     click("#suggest")
     assert "Hello" in page.input_value("#draft")
-    page.select_option("#state", value="urgent")
+    click('[data-tab="urgent"]')
     assert page.locator("[data-row]").count() == 2
     page.fill("#search", "not found")
-    assert "No matching" in text("#queue")
+    assert "Nothing matches" in text("#queue")
     page.fill("#search", "")
     page.set_viewport_size({"width": 385, "height": 840})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
