@@ -763,6 +763,15 @@ dialog p {
     padding: 0 8px;
   }
 }
+@media (max-width: 370px) {
+  .top {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  .brand img {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
