@@ -635,7 +635,7 @@ dialog p {
 #toast {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  top: 74px;
   transform: translateX(-50%);
   z-index: 20;
   display: flex;
