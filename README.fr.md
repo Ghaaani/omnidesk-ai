@@ -6,18 +6,27 @@ Traitez des demandes depuis une boîte de réception commune. Affectez une deman
 
 ![OmniDesk — aperçu sur ordinateur](docs/preview.webp)
 
+## Réalisé avec
+
+- **Langages :** HTML, CSS et JavaScript pour l’application, Python pour le test navigateur
+- **Dans le navigateur :** modules ES, `localStorage`, `<dialog>` natif, Web Audio, presse-papiers et export JSON
+- **Tests et hébergement :** Playwright et GitHub Pages
+- **Compétences :** conception d’un circuit de support, règles de mots-clés qui s’expliquent, réponses en français et en anglais, confidentialité des exports
+
+Sans framework, sans compilation et sans modèle d’IA distant.
+
 ## Prise en main rapide
 
 1. Ouvrez **Guest 104**, choisissez **IT support** et ajoutez une note. **Insert saved reply** propose une réponse en français sur l’accès au compte.
-2. Relisez et modifiez le texte. **Approve reply** ajoute la réponse au fil avec un tampon de validation. Rien n’est envoyé. **Resolve** clôt la demande. Rouvrez-la pour poursuivre.
-3. Avec **New request**, choisissez l’anglais et saisissez « I need my invoice today. ». Ouvrez l’onglet **Urgent**. Corrigez la catégorie à la main si la suggestion est fausse.
+2. Relisez et modifiez le texte. **Approve reply** ajoute la réponse au fil avec un tampon de validation, et **Copy** copie le texte validé. Rien n’est envoyé. **Resolve** clôt la demande. Rouvrez-la pour poursuivre.
+3. Avec **New request**, choisissez l’anglais et saisissez « I need my invoice today. ». Pendant la saisie, la fenêtre indique où ira la demande et quels mots l’ont décidé. Ouvrez l’onglet **Urgent**. Corrigez la catégorie à la main si la suggestion est fausse.
 4. Téléchargez le JSON avec **Export approved**. Vérifiez que les notes internes, les messages entrants et les brouillons sont absents.
 
 ## Fonctionnement
 
 ### Circuit de validation
 
-- Chaque exemple reçoit un numéro local. La première règle reconnue détermine la catégorie parmi accès, admission, planning, frais et demandes générales. Seuls les mots entiers comptent et l’opérateur peut corriger la catégorie. Une règle distincte détecte les urgences. L’opérateur choisit le service.
+- Chaque exemple reçoit un numéro local. La première règle reconnue détermine la catégorie parmi accès, admission, planning, frais et demandes générales. Seuls les mots entiers comptent et l’opérateur peut corriger la catégorie. Les mots décisifs sont soulignés dans le message. Une règle distincte détecte les urgences. L’opérateur choisit le service.
 - Chaque catégorie possède deux réponses types. Le changement de langue s’applique à la prochaine insertion. Une confirmation protège le brouillon existant.
 - Seule la validation ajoute le texte à la liste des réponses approuvées. L’export sélectionne le numéro, le canal, la langue et le texte validé. Les données personnelles saisies dans une réponse validée apparaîtraient dans le fichier.
 - La clé locale `omnidesk.inbox.1` conserve aussi les notes et les brouillons. **Reset inbox** restaure les exemples d’origine.
