@@ -10,8 +10,12 @@ const esc = (value) =>
   );
 
 /* ---------- rules: whole words only, so "example" is not an exam ---------- */
-const words = (list) =>
-  new RegExp(`(?:^|[^\\p{L}])(?:${list})(?![\\p{L}])`, "iu");
+const words = (list) => new RegExp(`(^|[^\\p{L}])(${list})(?![\\p{L}])`, "iu");
+// The word that decided, and where it stands in the message.
+function because(rule, msg) {
+  const m = rule.exec(msg);
+  return m?.[2] ? { at: m.index + m[1].length, word: m[2] } : null;
+}
 const TOPICS = [
   {
     name: "Access",
@@ -39,9 +43,7 @@ const TOPICS = [
   },
   {
     name: "Fees",
-    test: words(
-      "fees?|invoices?|payments?|tuition|frais|factures?|paiements?",
-    ),
+    test: words("fees?|invoices?|payments?|tuition|frais|factures?|paiements?"),
     en: "Which course and intake does your question concern? Please leave out any bank or card details.",
     fr: "De quelle formation et de quelle rentrée s’agit-il ? Merci de ne transmettre aucune donnée bancaire.",
   },
@@ -55,11 +57,43 @@ const TOPICS = [
 const URGENT = words(
   "urgent\\p{L}*|today|tonight|locked|bloqu\\p{L}*|aujourd\\p{L}*",
 );
-const TEAMS = ["Unassigned", "IT support", "Admissions", "Academics", "Finance"];
+const TEAMS = [
+  "Unassigned",
+  "IT support",
+  "Admissions",
+  "Academics",
+  "Finance",
+];
 const LANGS = { en: "English", fr: "French" };
+// What the rules read in a message, and why.
+function read(msg) {
+  const topic = TOPICS.findIndex((t) => t.test.test(msg));
+  return {
+    topic,
+    why: because(TOPICS[topic].test, msg),
+    rush: because(URGENT, msg),
+  };
+}
+// The message with those words underlined: violet for the topic, orange for the hurry.
+function marked(msg) {
+  const { topic, why, rush } = read(msg);
+  const cuts = [
+    why && { ...why, kind: "topic", say: TOPICS[topic].name },
+    rush && { ...rush, kind: "rush", say: "Urgent" },
+  ]
+    .filter(Boolean)
+    .sort((a, b) => a.at - b.at);
+  let out = "";
+  let from = 0;
+  for (const c of cuts) {
+    if (c.at < from) continue;
+    out += `${esc(msg.slice(from, c.at))}<mark class="${c.kind}" title="${c.say}">${esc(c.word)}</mark>`;
+    from = c.at + c.word.length;
+  }
+  return out + esc(msg.slice(from));
+}
 const CHANNELS = {
-  WhatsApp:
-    "M4 16.5l1-3.4A6.5 6.5 0 1 1 7.4 15.4zM7.8 8.2c.3 2 1.9 3.6 4 4",
+  WhatsApp: "M4 16.5l1-3.4A6.5 6.5 0 1 1 7.4 15.4zM7.8 8.2c.3 2 1.9 3.6 4 4",
   Email: "M3 5h14v10H3zM3.5 5.5 10 10.5l6.5-5",
   Web: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM3 10h14M10 3c4 4.5 4 9.5 0 14-4-4.5-4-9.5 0-14",
 };
@@ -241,10 +275,10 @@ function conversation(r) {
       <button id="back" aria-label="Back to the queue"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button>
       <div><h2>Guest ${r.id}</h2><p>${icon(r.channel)}${r.channel}, ${r.closed ? "resolved" : "open"}</p></div>
       <button id="resolve">${r.closed ? "Reopen" : "Resolve"}</button></div>
-    <div id="history"><div class="in"><p>${esc(r.msg)}</p></div>${r.replies
+    <div id="history"><div class="in"><p>${marked(r.msg)}</p></div>${r.replies
       .map(
         (m, i) =>
-          `<div class="out"><p>${esc(m.text)}</p><span class="stamp ${stamped && i === r.replies.length - 1 ? "land" : ""}">Approved <i>${m.lang.toUpperCase()}</i></span></div>`,
+          `<div class="out"><p>${esc(m.text)}</p><span class="stamp ${stamped && i === r.replies.length - 1 ? "land" : ""}">Approved <i>${m.lang.toUpperCase()}</i></span><button class="take" data-copy="${i}">Copy</button></div>`,
       )
       .join("")}</div>${
       r.closed
@@ -263,6 +297,17 @@ function conversation(r) {
     }`;
   stamped = false;
   $("history").scrollTop = $("history").scrollHeight;
+  $("history").onclick = async (e) => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    try {
+      await navigator.clipboard.writeText(r.replies[b.dataset.copy].text);
+      toast("Reply copied");
+    } catch {
+      getSelection().selectAllChildren(b.parentElement.querySelector("p"));
+      toast("Selected. Press Ctrl+C to copy.");
+    }
+  };
   $("back").onclick = () => {
     document.body.classList.remove("reading");
     $("queue").querySelector('[aria-current="true"]')?.focus();
@@ -319,6 +364,7 @@ function conversation(r) {
     r.replies.push({ text: r.draft.trim(), lang: r.lang });
     r.draft = "";
     stamped = true;
+    thud();
     save();
     render();
     $("resolve").focus();
@@ -328,13 +374,22 @@ function conversation(r) {
 const savedReply = (r) =>
   (r.lang === "fr" ? "Bonjour ! " : "Hello! ") + TOPICS[r.topic][r.lang];
 
+// Why this topic: the word that decided, or the person who corrected it.
+function reason(r) {
+  const { topic, why } = read(r.msg);
+  if (topic !== r.topic)
+    return `You chose this. The word rules said ${TOPICS[topic].name}.`;
+  return why
+    ? `Chosen because of <mark class="topic">${esc(why.word)}</mark>. Correct it if it is wrong.`
+    : "No word here matches a topic. Pick one if you can tell.";
+}
 function details(r) {
   $("tools").innerHTML = `<h2>Details</h2>
     <label>Topic<select id="topic">${options(
       TOPICS.map((t) => t.name),
       TOPICS[r.topic].name,
     )}</select></label>
-    <p class="fine">Chosen from words in the message. Correct it if it is wrong.</p>
+    <p class="fine">${reason(r)}</p>
     <label>Assigned to<select id="owner">${options(TEAMS, r.owner)}</select></label>
     <label class="switch"><input type="checkbox" id="priority" ${r.urgent ? "checked" : ""}><span>Urgent</span></label>
     <label>Internal note<textarea id="note" rows="5" maxlength="1800" placeholder="Context for the next agent">${esc(r.note)}</textarea></label>
@@ -358,6 +413,38 @@ function details(r) {
     save();
   };
 }
+
+/* ---------- the sound of the stamp, off until someone asks for it ---------- */
+let sound = false;
+let audio;
+function thud() {
+  if (!sound) return;
+  try {
+    audio ??= new AudioContext();
+    audio.resume();
+    for (const [at, hz, loud] of [
+      [0.17, 150, 0.45],
+      [0.3, 420, 0.06],
+    ]) {
+      const t = audio.currentTime + at;
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.frequency.setValueAtTime(hz, t);
+      o.frequency.exponentialRampToValueAtTime(hz / 3, t + 0.1);
+      g.gain.setValueAtTime(loud, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(g).connect(audio.destination);
+      o.start(t);
+      o.stop(t + 0.15);
+    }
+  } catch {}
+}
+$("sound").onclick = () => {
+  sound = !sound;
+  $("sound").textContent = sound ? "Sound on" : "Sound off";
+  $("sound").setAttribute("aria-pressed", sound);
+  thud();
+};
 
 /* ---------- actions ---------- */
 function open(id) {
@@ -391,8 +478,30 @@ $("tabs").onclick = (e) => {
 };
 $("search").oninput = render;
 
+// The rules answer while you type, before anything is added.
+function preview() {
+  const msg = $("msg").value;
+  const { topic, why, rush } = read(msg);
+  const pen = (kind, found) =>
+    found && `<mark class="${kind}">${esc(found.word)}</mark>`;
+  const found = [pen("topic", why), pen("rush", rush)].filter(Boolean);
+  $("reads").innerHTML = !msg.trim()
+    ? "The desk reads your message as you type."
+    : `Goes to <b>${TOPICS[topic].name}</b>${rush ? ", marked <b>urgent</b>" : ""}${found.length ? `, because of ${found.join(" and ")}.` : ". No known word yet."}`;
+}
+$("msg").oninput = preview;
+$("tries").onclick = (e) => {
+  const b = e.target.closest("[data-try]");
+  if (!b) return;
+  $("msg").value = b.dataset.try;
+  $("locale").value = b.lang || "en";
+  $("problem").textContent = "";
+  preview();
+  $("msg").focus();
+};
 $("new").onclick = () => {
   $("problem").textContent = "";
+  preview();
   $("compose").showModal();
   $("msg").focus();
 };

@@ -69,7 +69,8 @@
               href="https://github.com/Ghaaani/omnidesk-ai/blob/main/README.fr.md"
               >Guide en français</a
             >
-            <button id="reset">Reset inbox</button></span
+            <button id="reset">Reset inbox</button
+            ><button id="sound" aria-pressed="false">Sound off</button></span
           >
         </div>
       </section>
@@ -90,6 +91,23 @@
             placeholder="I can’t log in before my exam."
           ></textarea>
         </label>
+        <p id="reads" role="status"></p>
+        <div id="tries">
+          <button
+            type="button"
+            data-try="My password stopped working and my exam is today!"
+          >
+            Locked out before an exam</button
+          ><button
+            type="button"
+            lang="fr"
+            data-try="Bonjour, comment payer les frais de la formation ?"
+          >
+            Une question sur les frais</button
+          ><button type="button" data-try="Do you have a library?">
+            Something new
+          </button>
+        </div>
         <div class="pair">
           <label
             >Channel<select id="channel">
